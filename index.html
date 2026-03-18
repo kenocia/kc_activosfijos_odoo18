@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Interactivo: Activos Fijos en Odoo 18</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Estilos base y scrollbar */
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: #f5f5f4; /* stone-100 */
+            color: #292524; /* stone-800 */
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #e7e5e4; }
+        ::-webkit-scrollbar-thumb { background: #a8a29e; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #78716c; }
+
+        /* Contenedor estricto para gráficos según requerimientos */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 320px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container { height: 380px; }
+        }
+
+        /* Animaciones personalizadas */
+        .fade-in { animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .tab-active { background-color: #0d9488; color: white; border-color: #0d9488; }
+        .tab-inactive { background-color: transparent; color: #44403c; border-color: #d6d3d1; }
+        
+        .timeline-node-active { background-color: #0d9488; color: white; border: 4px solid #ccfbf1; transform: scale(1.1); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .timeline-node-inactive { background-color: #e7e5e4; color: #78716c; border: 4px solid transparent; cursor: pointer; }
+        .timeline-node-inactive:hover { background-color: #d6d3d1; }
+    </style>
+
+    <!-- Chosen Palette: Warm Neutrals (Stone) with Teal (#0d9488) Accents for a calm, professional software documentation feel. -->
+    
+    <!-- Application Structure Plan: 
+         1. Header: Title and global context.
+         2. Hero/Visualization Section: An interactive chart demonstrating the concept of depreciation (Linear vs. Degressive) to immediately engage the user with the core accounting concept Odoo manages.
+         3. Configuration (Accordions): Groups setup steps logically to avoid overwhelming the user.
+         4. Registration Methods (Tabs): Compares the 3 ways to create an asset, allowing users to toggle between them based on their specific use case.
+         5. Lifecycle Journey (Interactive Timeline): A sequential, clickable timeline demonstrating the life of an asset from validation to disposal, reflecting the chronological nature of these actions.
+         Why: This structure transforms a linear document into a task-oriented dashboard. Users can jump to Setup, Creation, or Lifecycle management independently. -->
+    
+    <!-- Visualization & Content Choices: 
+         - Concept of Depreciation -> Goal: Inform/Demonstrate -> Viz: Line Chart (Chart.js) -> Interaction: Toggle between Linear/Degressive methods -> Justification: Helps users visualize what Odoo's "Tablero de Depreciación" actually does mathematically. NO SVG used (Canvas only).
+         - Setup Steps -> Goal: Organize -> Viz: Accordions -> Interaction: Click to expand -> Justification: Hides complex text until needed.
+         - Creation Methods -> Goal: Compare -> Viz: Tabbed Interface -> Interaction: Click tabs to swap content -> Justification: Clarifies that these are alternative paths, not sequential steps.
+         - Asset Lifecycle -> Goal: Change/Process -> Viz: Interactive Timeline -> Interaction: Click nodes to update detail card -> Justification: Perfectly maps to the chronological states of an asset in Odoo. HTML/CSS only, NO Mermaid/SVG. -->
+         
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. Uses HTML/CSS shapes and Unicode icons. -->
+</head>
+<body class="antialiased min-h-screen pb-12">
+
+    <!-- Header Navigation -->
+    <nav class="bg-stone-900 text-stone-50 sticky top-0 z-50 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2 font-bold text-xl tracking-wide">
+                <span class="text-2xl">📦</span> Odoo 18: Activos Fijos
+            </div>
+            <div class="hidden md:flex gap-6 text-sm font-medium">
+                <a href="#conceptos" class="hover:text-teal-400 transition-colors">Concepto</a>
+                <a href="#configuracion" class="hover:text-teal-400 transition-colors">Configuración</a>
+                <a href="#registro" class="hover:text-teal-400 transition-colors">Registro</a>
+                <a href="#ciclo" class="hover:text-teal-400 transition-colors">Ciclo de Vida</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-12">
+
+        <!-- Intro Section -->
+        <header class="text-center max-w-3xl mx-auto fade-in">
+            <h1 class="text-4xl font-extrabold text-stone-900 mb-4 tracking-tight">Manual de Gestión de Activos Fijos</h1>
+            <p class="text-lg text-stone-600">Explora de forma interactiva el flujo de trabajo completo para configurar, registrar y gestionar el ciclo de vida de los activos fijos dentro del módulo de Contabilidad de Odoo 18.</p>
+        </header>
+
+        <!-- SECTION 1: Concept Visualization (Chart.js) -->
+        <section id="conceptos" class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 fade-in">
+            <div class="mb-6">
+                <h2 class="text-2xl font-bold text-stone-800 flex items-center gap-2"><span class="text-2xl">📊</span> El Tablero de Depreciación en Acción</h2>
+                <p class="text-stone-600 mt-2">Esta sección visualiza el concepto central de la gestión de activos: cómo el valor de un bien disminuye con el tiempo mientras se acumula su gasto. Odoo genera automáticamente estos tableros. Interactúa con los botones para ver cómo impactan los diferentes métodos de depreciación configurables en el sistema (Ejemplo: Activo de $10,000 a 5 años).</p>
+            </div>
+            
+            <div class="flex flex-col md:flex-row gap-8 items-center">
+                <div class="w-full md:w-1/4 flex flex-col gap-3">
+                    <button onclick="updateChart('lineal')" id="btn-lineal" class="px-4 py-3 rounded-lg font-semibold transition-all shadow-sm bg-teal-600 text-white hover:bg-teal-700 text-left flex justify-between items-center">
+                        Método Lineal <span>▶</span>
+                    </button>
+                    <button onclick="updateChart('degresivo')" id="btn-degresivo" class="px-4 py-3 rounded-lg font-semibold transition-all shadow-sm bg-stone-100 text-stone-700 hover:bg-stone-200 border border-stone-300 text-left flex justify-between items-center">
+                        Método Degresivo <span>▶</span>
+                    </button>
+                    <div class="mt-4 p-4 bg-stone-50 rounded-lg border border-stone-200 text-sm text-stone-600" id="chart-description">
+                        <strong>Método Lineal:</strong> Distribuye el gasto de depreciación de manera uniforme a lo largo de la vida útil del activo. Ideal para equipos de cómputo y mobiliario.
+                    </div>
+                </div>
+                
+                <div class="w-full md:w-3/4">
+                    <div class="chart-container">
+                        <canvas id="depreciationChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- SECTION 2: Configuration (Accordions) -->
+            <section id="configuracion" class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 fade-in">
+                <div class="mb-6">
+                    <h2 class="text-2xl font-bold text-stone-800 flex items-center gap-2"><span class="text-2xl">⚙️</span> 1. Configuración Inicial</h2>
+                    <p class="text-stone-600 mt-2 text-sm">Antes de registrar activos, es fundamental preparar la infraestructura contable. Haz clic en cada paso para descubrir las instrucciones detalladas para Odoo 18.</p>
+                </div>
+
+                <div class="space-y-3">
+                    <!-- Accordion 1 -->
+                    <div class="border border-stone-200 rounded-lg overflow-hidden">
+                        <button onclick="toggleAccordion('acc-1')" class="w-full flex justify-between items-center p-4 bg-stone-50 hover:bg-stone-100 transition-colors font-semibold text-stone-800 text-left">
+                            <span>1.1 Configuración de la Cuenta Contable</span>
+                            <span id="icon-acc-1" class="text-stone-400">▼</span>
+                        </button>
+                        <div id="acc-1" class="hidden p-4 bg-white text-stone-600 text-sm border-t border-stone-200">
+                            <ul class="list-disc pl-5 space-y-2">
+                                <li>Diríjase a <strong>Contabilidad > Configuración > Plan de cuentas</strong>.</li>
+                                <li>Localice o cree la cuenta de balance para el activo.</li>
+                                <li><strong class="text-teal-700">Requisito Crítico:</strong> Asegúrese de que el <strong>Tipo de cuenta</strong> sea "Activos Fijos" o "Activos no corrientes".</li>
+                                <li>Guarde los cambios.</li>
+                            </ul>
+                        </div>
+                    </div>
+                    
+                    <!-- Accordion 2 -->
+                    <div class="border border-stone-200 rounded-lg overflow-hidden">
+                        <button onclick="toggleAccordion('acc-2')" class="w-full flex justify-between items-center p-4 bg-stone-50 hover:bg-stone-100 transition-colors font-semibold text-stone-800 text-left">
+                            <span>1.2 Configuración del Producto (Bien de Capital)</span>
+                            <span id="icon-acc-2" class="text-stone-400">▼</span>
+                        </button>
+                        <div id="acc-2" class="hidden p-4 bg-white text-stone-600 text-sm border-t border-stone-200">
+                            <p class="mb-2 font-medium">Para automatizar el proceso desde la compra:</p>
+                            <ul class="list-disc pl-5 space-y-2">
+                                <li>Vaya al registro del producto que se adquirirá como activo.</li>
+                                <li>En la pestaña <strong>Contabilidad</strong>, sustituya la cuenta de gastos predeterminada por la <strong>cuenta de activo fijo</strong> creada en el paso anterior.</li>
+                                <li>Esto garantiza que la factura del proveedor no afecte directamente al estado de resultados, sino al balance.</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Accordion 3 -->
+                    <div class="border border-stone-200 rounded-lg overflow-hidden">
+                        <button onclick="toggleAccordion('acc-3')" class="w-full flex justify-between items-center p-4 bg-stone-50 hover:bg-stone-100 transition-colors font-semibold text-stone-800 text-left">
+                            <span>1.3 Creación de Modelos de Activos</span>
+                            <span id="icon-acc-3" class="text-stone-400">▼</span>
+                        </button>
+                        <div id="acc-3" class="hidden p-4 bg-white text-stone-600 text-sm border-t border-stone-200">
+                            <p class="mb-2 font-medium">Los modelos permiten estandarizar la depreciación para grupos de activos (ej. Maquinaria, Vehículos).</p>
+                            <ul class="list-disc pl-5 space-y-2">
+                                <li>Vaya a <strong>Contabilidad > Configuración > Modelos de activos</strong>.</li>
+                                <li>Haga clic en <strong>Crear</strong> y defina:
+                                    <ul class="list-circle pl-5 mt-1 text-stone-500">
+                                        <li><strong>Nombre del modelo:</strong> (Ej. Equipo de Cómputo - 3 años).</li>
+                                        <li><strong>Cuenta del activo:</strong> La cuenta de balance.</li>
+                                        <li><strong>Método:</strong> Lineal, Degresivo o Degresivo luego Lineal.</li>
+                                        <li><strong>Duración:</strong> Número de meses o años.</li>
+                                        <li><strong>Cuentas relacionadas:</strong> Gasto por depreciación y depreciación acumulada.</li>
+                                    </ul>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Info block for automation -->
+                <div class="mt-6 bg-teal-50 border-l-4 border-teal-500 p-4 rounded-r-lg">
+                    <h4 class="font-bold text-teal-800 flex items-center gap-2"><span>⚡</span> Automatización desde el Plan de Cuentas</h4>
+                    <p class="text-sm text-teal-700 mt-1">En el Plan de Cuentas, puede editar la cuenta de activo y configurar la "Automatización de activos" para <strong>Crear en borrador</strong> o <strong>Crear y validar</strong> (requiere modelo asociado) al confirmar facturas.</p>
+                </div>
+            </section>
+
+            <!-- SECTION 3: Registration Methods (Tabs) -->
+            <section id="registro" class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 fade-in flex flex-col">
+                <div class="mb-6">
+                    <h2 class="text-2xl font-bold text-stone-800 flex items-center gap-2"><span class="text-2xl">📝</span> 2. Registro y Creación</h2>
+                    <p class="text-stone-600 mt-2 text-sm">Existen tres formas principales de ingresar un activo al sistema. Seleccione la vía que aplique a su caso de uso para ver el procedimiento correcto.</p>
+                </div>
+
+                <!-- Tabs Navigation -->
+                <div class="flex flex-wrap gap-2 mb-6 bg-stone-100 p-1.5 rounded-xl border border-stone-200">
+                    <button onclick="switchTab('tab-factura')" id="btn-tab-factura" class="flex-1 py-2 px-3 text-sm font-semibold rounded-lg transition-all tab-active shadow-sm text-center">
+                        📄 Factura (Compras)
+                    </button>
+                    <button onclick="switchTab('tab-apunte')" id="btn-tab-apunte" class="flex-1 py-2 px-3 text-sm font-semibold rounded-lg transition-all tab-inactive text-center border">
+                        📓 Apunte Contable
+                    </button>
+                    <button onclick="switchTab('tab-manual')" id="btn-tab-manual" class="flex-1 py-2 px-3 text-sm font-semibold rounded-lg transition-all tab-inactive text-center border">
+                        ✍️ Registro Manual
+                    </button>
+                </div>
+
+                <!-- Tabs Content -->
+                <div class="flex-1 bg-stone-50 border border-stone-200 rounded-xl p-5">
+                    <div id="tab-factura" class="block fade-in h-full flex flex-col justify-center">
+                        <h3 class="font-bold text-lg text-stone-800 mb-3 text-center border-b pb-2">A. Desde la Factura del Proveedor</h3>
+                        <p class="text-sm text-stone-500 mb-4 text-center">El método más común y recomendado para mantener la trazabilidad.</p>
+                        <ol class="list-decimal pl-5 space-y-3 text-sm text-stone-700">
+                            <li>Cree la factura en <strong>Contabilidad > Proveedores > Facturas</strong>.</li>
+                            <li>En la línea del producto, valide que la cuenta contable sea la de <strong class="text-teal-700">Activo Fijo</strong> (y no cuenta de gastos).</li>
+                            <li>Confirme la factura. Odoo detectará el movimiento en una cuenta de activos y creará el registro automáticamente si la automatización está configurada.</li>
+                        </ol>
+                    </div>
+
+                    <div id="tab-apunte" class="hidden fade-in h-full flex flex-col justify-center">
+                        <h3 class="font-bold text-lg text-stone-800 mb-3 text-center border-b pb-2">B. Creación desde Apuntes Contables</h3>
+                        <p class="text-sm text-stone-500 mb-4 text-center">Útil cuando el activo surge de reclasificaciones o ajustes manuales previos.</p>
+                        <ol class="list-decimal pl-5 space-y-3 text-sm text-stone-700">
+                            <li>Vaya a <strong>Contabilidad > Contabilidad > Compras (Apuntes contables)</strong>.</li>
+                            <li>Seleccione el movimiento (asiento) relacionado con la adquisición.</li>
+                            <li>Use el botón superior <strong>Acción > Crear activo</strong>.</li>
+                            <li>El sistema vinculará este asiento como el documento origen del activo.</li>
+                        </ol>
+                    </div>
+
+                    <div id="tab-manual" class="hidden fade-in h-full flex flex-col justify-center">
+                        <h3 class="font-bold text-lg text-stone-800 mb-3 text-center border-b pb-2">C. Registro Directo / Manual</h3>
+                        <p class="text-sm text-stone-500 mb-4 text-center">Ideal para cargas iniciales de saldos o activos antiguos.</p>
+                        <ol class="list-decimal pl-5 space-y-3 text-sm text-stone-700">
+                            <li>Navegue a <strong>Contabilidad > Contabilidad > Activos</strong>.</li>
+                            <li>Haga clic en <strong>Nuevo</strong>.</li>
+                            <li>Complete manualmente: valor original, fecha de adquisición y método de depreciación.</li>
+                            <li>Opcional: Puede usar la opción <strong>Seleccionar compras relacionadas</strong> para vincular el registro con un asiento existente.</li>
+                        </ol>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- SECTION 4: Lifecycle Process (Interactive Timeline) -->
+        <section id="ciclo" class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 fade-in">
+            <div class="mb-8 text-center max-w-2xl mx-auto">
+                <h2 class="text-2xl font-bold text-stone-800 flex items-center justify-center gap-2"><span class="text-2xl">🔄</span> 3. Gestión del Ciclo de Vida y Salida</h2>
+                <p class="text-stone-600 mt-2">Una vez creado el activo, este pasa por distintas fases. Haz clic en las etapas de la línea de tiempo para entender qué ocurre en cada fase y cómo gestionarlo en Odoo.</p>
+            </div>
+
+            <!-- CSS Timeline -->
+            <div class="relative w-full max-w-4xl mx-auto mb-10 px-4">
+                <!-- Line -->
+                <div class="absolute top-1/2 left-0 w-full h-1 bg-stone-200 -translate-y-1/2 z-0 hidden md:block"></div>
+                
+                <div class="flex flex-col md:flex-row justify-between items-center relative z-10 gap-4 md:gap-0">
+                    <!-- Step 1 -->
+                    <div class="flex flex-col items-center group w-full md:w-auto">
+                        <button onclick="selectTimelineStep(1)" id="tl-btn-1" class="timeline-node-active w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg transition-all z-10">1</button>
+                        <span id="tl-label-1" class="mt-3 font-semibold text-teal-700 text-sm md:text-base">Validación</span>
+                    </div>
+                    <!-- Step 2 -->
+                    <div class="flex flex-col items-center group w-full md:w-auto">
+                        <button onclick="selectTimelineStep(2)" id="tl-btn-2" class="timeline-node-inactive w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg transition-all z-10">2</button>
+                        <span id="tl-label-2" class="mt-3 font-medium text-stone-500 text-sm md:text-base">Ejecución</span>
+                    </div>
+                    <!-- Step 3 -->
+                    <div class="flex flex-col items-center group w-full md:w-auto">
+                        <button onclick="selectTimelineStep(3)" id="tl-btn-3" class="timeline-node-inactive w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg transition-all z-10">3</button>
+                        <span id="tl-label-3" class="mt-3 font-medium text-stone-500 text-sm md:text-base">Modificación</span>
+                    </div>
+                    <!-- Step 4 -->
+                    <div class="flex flex-col items-center group w-full md:w-auto">
+                        <button onclick="selectTimelineStep(4)" id="tl-btn-4" class="timeline-node-inactive w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg transition-all z-10">4</button>
+                        <span id="tl-label-4" class="mt-3 font-medium text-stone-500 text-sm md:text-base">Baja / Venta</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Timeline Content Cards -->
+            <div class="max-w-3xl mx-auto">
+                <!-- Content 1 -->
+                <div id="tl-content-1" class="bg-teal-50 border border-teal-100 p-6 rounded-xl shadow-sm text-center fade-in">
+                    <div class="text-4xl mb-3">✅</div>
+                    <h3 class="text-xl font-bold text-stone-800 mb-2">3.1 Validación y Tablero</h3>
+                    <p class="text-stone-600 mb-4">El activo nace en estado "Borrador". En esta fase se verifica la información.</p>
+                    <ul class="text-left text-sm text-stone-700 bg-white p-4 rounded-lg inline-block text-left shadow-sm w-full md:w-3/4 mx-auto">
+                        <li>1. Revise que los datos (fechas, valores, cuentas) sean correctos.</li>
+                        <li>2. Haga clic en <strong>Validar</strong>.</li>
+                        <li>3. Odoo generará automáticamente el <strong>Tablero de Depreciación</strong>, mostrando las cuotas proyectadas y los asientos contables en estado de borrador para el futuro.</li>
+                    </ul>
+                </div>
+
+                <!-- Content 2 -->
+                <div id="tl-content-2" class="hidden bg-stone-50 border border-stone-200 p-6 rounded-xl shadow-sm text-center fade-in">
+                    <div class="text-4xl mb-3">⚙️</div>
+                    <h3 class="text-xl font-bold text-stone-800 mb-2">3.2 Ejecución de la Depreciación</h3>
+                    <p class="text-stone-600 mb-4">Una vez validado, Odoo 18 toma el control automatizando la contabilidad.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+                        <div class="bg-white p-4 rounded-lg border border-stone-200">
+                            <h4 class="font-bold text-stone-800 text-sm mb-1">Automatización</h4>
+                            <p class="text-xs text-stone-600">El sistema publica los asientos en la fecha programada automáticamente (generalmente el último día del mes/año).</p>
+                        </div>
+                        <div class="bg-white p-4 rounded-lg border border-stone-200">
+                            <h4 class="font-bold text-stone-800 text-sm mb-1">Monitoreo</h4>
+                            <p class="text-xs text-stone-600">Es recomendable revisar periódicamente el tablero del activo para verificar que el gasto se esté reconociendo según lo planeado en el estado de resultados.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Content 3 -->
+                <div id="tl-content-3" class="hidden bg-stone-50 border border-stone-200 p-6 rounded-xl shadow-sm text-center fade-in">
+                    <div class="text-4xl mb-3">📈</div>
+                    <h3 class="text-xl font-bold text-stone-800 mb-2">3.3 Modificación (Mejora o Deterioro)</h3>
+                    <p class="text-stone-600 mb-4">Los activos pueden sufrir cambios en su valor durante su vida útil.</p>
+                    <div class="text-left bg-white p-4 rounded-lg shadow-sm border border-stone-200">
+                        <p class="text-sm text-stone-700 mb-2">Abra el activo y use el botón <strong>Modificar depreciación</strong>.</p>
+                        <ul class="list-disc pl-5 text-sm text-stone-600 space-y-2 mt-3 border-t pt-3">
+                            <li><strong class="text-teal-700">Aumento de valor (Mejora):</strong> Crea un movimiento relacionado al incremento.</li>
+                            <li><strong class="text-rose-700">Disminución de valor (Deterioro):</strong> Odoo recalcula y ajusta los asientos futuros no publicados.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Content 4 -->
+                <div id="tl-content-4" class="hidden bg-stone-50 border border-stone-200 p-6 rounded-xl shadow-sm text-center fade-in">
+                    <div class="text-4xl mb-3">🗑️</div>
+                    <h3 class="text-xl font-bold text-stone-800 mb-2">5.1 Venta o Baja (Disposal)</h3>
+                    <p class="text-stone-600 mb-4">El final de la vida del activo en la empresa, ya sea por obsolescencia o venta.</p>
+                    <ol class="text-left text-sm text-stone-700 bg-white p-4 rounded-lg inline-block shadow-sm w-full md:w-3/4 mx-auto list-decimal pl-8">
+                        <li class="mb-2">Dentro del activo, haga clic en <strong>Vender o eliminar</strong>.</li>
+                        <li class="mb-2">Si es una venta, asegúrese de tener la factura de cliente generada y lista para vincular.</li>
+                        <li>Odoo calculará automáticamente la <strong>ganancia o pérdida</strong> en la enajenación, generará los apuntes para dar de baja las cuentas de balance y cerrará el tablero de depreciación.</li>
+                    </ol>
+                </div>
+            </div>
+        </section>
+
+        <!-- Reports Footer Info -->
+        <div class="bg-stone-800 text-stone-100 rounded-2xl p-6 text-center shadow-lg">
+            <h3 class="text-lg font-bold mb-2 flex items-center justify-center gap-2"><span class="text-xl">📄</span> Consultas y Reportes</h3>
+            <p class="text-stone-300 text-sm max-w-2xl mx-auto">
+                En <strong>Contabilidad > Informes</strong>, consulta el <strong class="text-white">Balance General</strong> para verificar el activo neto (Activo - Depreciación Acumulada) y el <strong class="text-white">Estado de Resultados</strong> para el impacto del gasto. La vista lista en <strong>Contabilidad > Activos</strong> permite monitorear el valor en libros en tiempo real.
+            </p>
+        </div>
+
+    </main>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- CHART.JS LOGIC (Visualization) ---
+        let myChart = null;
+
+        const dataLineal = {
+            labels: ['Año 0', 'Año 1', 'Año 2', 'Año 3', 'Año 4', 'Año 5'],
+            datasets: [
+                {
+                    label: 'Valor en Libros ($)',
+                    data: [10000, 8000, 6000, 4000, 2000, 0],
+                    borderColor: '#0d9488', // teal-600
+                    backgroundColor: 'rgba(13, 148, 136, 0.1)',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.1
+                },
+                {
+                    label: 'Depreciación Acumulada ($)',
+                    data: [0, 2000, 4000, 6000, 8000, 10000],
+                    borderColor: '#a8a29e', // stone-400
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    tension: 0.1
+                }
+            ]
+        };
+
+        const dataDegresivo = {
+            labels: ['Año 0', 'Año 1', 'Año 2', 'Año 3', 'Año 4', 'Año 5'],
+            datasets: [
+                {
+                    label: 'Valor en Libros ($)',
+                    data: [10000, 6000, 3600, 2160, 1296, 0], // Ejemplo factor 40%, ajustado al final
+                    borderColor: '#b45309', // amber-700
+                    backgroundColor: 'rgba(180, 83, 9, 0.1)',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.4
+                },
+                {
+                    label: 'Depreciación Acumulada ($)',
+                    data: [0, 4000, 6400, 7840, 8704, 10000],
+                    borderColor: '#a8a29e', // stone-400
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    tension: 0.4
+                }
+            ]
+        };
+
+        function initChart() {
+            const ctx = document.getElementById('depreciationChart').getContext('2d');
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: dataLineal,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false, // CRUCIAL para respetar el chart-container css
+                    plugins: {
+                        legend: { position: 'bottom', labels: { font: { family: 'Segoe UI' } } },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(41, 37, 36, 0.9)',
+                            titleFont: { size: 14 },
+                            bodyFont: { size: 13 },
+                            padding: 10,
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) { label += ': '; }
+                                    if (context.parsed.y !== null) {
+                                        label += new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(context.parsed.y);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { 
+                            beginAtZero: true, 
+                            max: 11000,
+                            ticks: { callback: function(value) { return '$' + value; } },
+                            grid: { color: '#e7e5e4' }
+                        },
+                        x: { grid: { display: false } }
+                    },
+                    interaction: { mode: 'nearest', axis: 'x', intersect: false }
+                }
+            });
+        }
+
+        function updateChart(method) {
+            // Update UI buttons
+            const btnLin = document.getElementById('btn-lineal');
+            const btnDeg = document.getElementById('btn-degresivo');
+            const desc = document.getElementById('chart-description');
+
+            if (method === 'lineal') {
+                btnLin.className = "px-4 py-3 rounded-lg font-semibold transition-all shadow-sm bg-teal-600 text-white hover:bg-teal-700 text-left flex justify-between items-center";
+                btnDeg.className = "px-4 py-3 rounded-lg font-semibold transition-all shadow-sm bg-stone-100 text-stone-700 hover:bg-stone-200 border border-stone-300 text-left flex justify-between items-center";
+                desc.innerHTML = "<strong>Método Lineal:</strong> Distribuye el gasto de depreciación de manera uniforme a lo largo de la vida útil del activo. Ideal para equipos de cómputo y mobiliario.";
+                
+                myChart.data = dataLineal;
+            } else {
+                btnDeg.className = "px-4 py-3 rounded-lg font-semibold transition-all shadow-sm bg-teal-600 text-white hover:bg-teal-700 text-left flex justify-between items-center";
+                btnLin.className = "px-4 py-3 rounded-lg font-semibold transition-all shadow-sm bg-stone-100 text-stone-700 hover:bg-stone-200 border border-stone-300 text-left flex justify-between items-center";
+                desc.innerHTML = "<strong>Método Degresivo:</strong> Acelera la depreciación en los primeros años, resultando en un gasto mayor al inicio. Útil para bienes que pierden valor de mercado rápidamente (ej. vehículos).";
+                
+                myChart.data = dataDegresivo;
+            }
+            myChart.update();
+        }
+
+        // --- ACCORDION LOGIC ---
+        function toggleAccordion(id) {
+            const content = document.getElementById(id);
+            const icon = document.getElementById('icon-' + id);
+            
+            if (content.classList.contains('hidden')) {
+                content.classList.remove('hidden');
+                icon.innerText = '▲';
+                icon.classList.add('text-teal-600');
+            } else {
+                content.classList.add('hidden');
+                icon.innerText = '▼';
+                icon.classList.remove('text-teal-600');
+            }
+        }
+
+        // --- TABS LOGIC ---
+        function switchTab(tabId) {
+            // Hide all tabs
+            ['tab-factura', 'tab-apunte', 'tab-manual'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+                document.getElementById(id).classList.remove('block');
+            });
+            // Show selected tab
+            document.getElementById(tabId).classList.remove('hidden');
+            document.getElementById(tabId).classList.add('block');
+
+            // Reset button styles
+            ['btn-tab-factura', 'btn-tab-apunte', 'btn-tab-manual'].forEach(id => {
+                const btn = document.getElementById(id);
+                btn.className = btn.className.replace('tab-active', 'tab-inactive').replace('border-transparent', 'border');
+            });
+
+            // Set active button style
+            const activeBtn = document.getElementById('btn-' + tabId);
+            activeBtn.className = activeBtn.className.replace('tab-inactive', 'tab-active').replace('border', 'border-transparent');
+        }
+
+        // --- TIMELINE LOGIC ---
+        function selectTimelineStep(stepNum) {
+            // Reset all nodes
+            for(let i=1; i<=4; i++) {
+                const btn = document.getElementById('tl-btn-' + i);
+                const label = document.getElementById('tl-label-' + i);
+                const content = document.getElementById('tl-content-' + i);
+                
+                // Style button
+                btn.className = "w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg transition-all z-10 timeline-node-inactive";
+                // Style label
+                label.className = "mt-3 font-medium text-stone-500 text-sm md:text-base";
+                // Hide content
+                content.classList.add('hidden');
+                content.parentElement.classList.remove('bg-teal-50', 'bg-stone-50'); // clear parent bg adjustments if any
+            }
+
+            // Set active node
+            const activeBtn = document.getElementById('tl-btn-' + stepNum);
+            const activeLabel = document.getElementById('tl-label-' + stepNum);
+            const activeContent = document.getElementById('tl-content-' + stepNum);
+
+            activeBtn.className = "w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg transition-all z-10 timeline-node-active";
+            activeLabel.className = "mt-3 font-bold text-teal-700 text-sm md:text-base";
+            
+            // Show active content and re-trigger animation
+            activeContent.classList.remove('hidden');
+            activeContent.classList.remove('fade-in');
+            void activeContent.offsetWidth; // trigger reflow
+            activeContent.classList.add('fade-in');
+            
+            // Dynamic background based on step
+            if(stepNum === 1 || stepNum === 4) {
+                 activeContent.classList.replace('bg-stone-50', 'bg-teal-50');
+                 activeContent.classList.replace('border-stone-200', 'border-teal-100');
+            } else {
+                 activeContent.classList.replace('bg-teal-50', 'bg-stone-50');
+                 activeContent.classList.replace('border-teal-100', 'border-stone-200');
+            }
+        }
+
+        // Initialize on load
+        window.addEventListener('DOMContentLoaded', () => {
+            initChart();
+        });
+    </script>
+</body>
+</html>
